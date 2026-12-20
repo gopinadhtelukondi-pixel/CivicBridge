@@ -1,10 +1,10 @@
-"""Business logic for indexing approved documents into Qdrant."""
+"""Business logic for indexing approved documents into pgvector."""
 import json
 import logging
 
 from sqlalchemy.orm import Session
 
-from app.core.storage import resolve_stored_file
+from app.core.storage import materialize_stored_file
 from app.knowledge_base.chunking import split_documents
 from app.knowledge_base.text_extractor import extract_text
 from app.knowledge_base.vector_store import delete_documents, delete_document_vectors, store_documents
@@ -31,7 +31,8 @@ def index_approved_document(db: Session, document: Document):
 
     new_vector_ids = []
     try:
-        pages = extract_text(resolve_stored_file(document.file_path))
+        with materialize_stored_file(document.file_path) as source_path:
+            pages = extract_text(source_path)
         if not pages:
             raise ValueError("No readable text was found in this document.")
 

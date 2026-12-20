@@ -34,9 +34,8 @@ langchain-google-genai
 langchain-huggingface
 sentence-transformers
 
-# 8. Qdrant Vector Database
-qdrant-client
-langchain-qdrant
+# 8. Supabase Storage
+supabase
 
 # 9. PDF Processing
 pypdf

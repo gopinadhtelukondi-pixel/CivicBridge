@@ -14,11 +14,32 @@ depends_on = None
 
 
 def _add_column(table, column):
-    existing = {item["name"] for item in inspect(op.get_bind()).get_columns(table)}
+    bind = op.get_bind()
+    existing = {item["name"] for item in inspect(bind).get_columns(table)}
     if column.name not in existing:
-        if column.foreign_keys:
-            # SQLite cannot ALTER ADD CONSTRAINT; Alembic batch mode copies
-            # the existing rows into a rebuilt table with the new nullable FK.
+        if column.foreign_keys and bind.dialect.name == "postgresql":
+            # Add the nullable column and FK separately. Recreating a referenced
+            # table would make PostgreSQL drop its primary key and break dependants.
+            foreign_key = next(iter(column.foreign_keys))
+            referred_table, referred_column = foreign_key.target_fullname.rsplit(".", 1)
+            added_column = sa.Column(
+                column.name,
+                column.type,
+                nullable=column.nullable,
+                server_default=column.server_default,
+                comment=column.comment,
+            )
+            op.add_column(table, added_column)
+            op.create_foreign_key(
+                foreign_key.name,
+                table,
+                referred_table,
+                [column.name],
+                [referred_column],
+            )
+        elif column.foreign_keys:
+            # SQLite cannot add an FK constraint with ALTER TABLE ADD COLUMN.
+            # Batch mode preserves the existing rows while rebuilding this table.
             with op.batch_alter_table(table, recreate="always") as batch:
                 batch.add_column(column)
         else:

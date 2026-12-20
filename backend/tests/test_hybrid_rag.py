@@ -18,6 +18,12 @@ class HybridRoutingTests(unittest.TestCase):
             rendered = value.to_string() if hasattr(value, "to_string") else str(value)
             if "Current question:" in rendered:
                 return AIMessage(content="How to apply for pension?")
+            if "No approved internal document matched." in rendered and "No official web sources were retrieved." in rendered:
+                return AIMessage(content=(
+                    "I can share general information, but CivicBridge could not verify this against "
+                    "an approved document or official source. Please confirm current details with "
+                    "the responsible official source."
+                ))
             return AIMessage(content="Evidence-based response")
         llm = RunnableLambda(fake_llm)
         with patch.object(chain, "get_llm", return_value=llm), \
@@ -79,12 +85,18 @@ class HybridRoutingTests(unittest.TestCase):
         self.assertIn("could not verify", result["answer"].lower())
 
     def test_vector_store_failure_falls_back_without_api_error(self):
-        with patch.object(chain, "get_llm", side_effect=AssertionError("must not call Gemini without evidence")), \
-             patch.object(chain, "retrieve_documents", side_effect=ConnectionError("Qdrant is offline")), \
-             patch.object(chain, "search_official_sources", return_value=[]):
+        fallback_llm = RunnableLambda(lambda _: AIMessage(content=(
+            "I can share general information, but CivicBridge could not verify this against an "
+            "approved document or official source."
+        )))
+        with patch.object(chain, "get_llm", return_value=fallback_llm) as get_llm, \
+             patch.object(chain, "retrieve_documents", side_effect=ConnectionError("pgvector is offline")), \
+             patch.object(chain, "search_official_sources", return_value=[]) as search:
             result = chain.answer_question("What is APAAR ID?", document_versions={"1": 1})
         self.assertEqual(result["source_status"], "unverified")
         self.assertEqual(result["sources"], [])
+        get_llm.assert_called_once()
+        search.assert_called_once()
 
     def test_follow_up_is_rewritten_before_retrieval(self):
         history = [{"role": "user", "content": "I need pension help"}, {"role": "assistant", "content": "..."}]

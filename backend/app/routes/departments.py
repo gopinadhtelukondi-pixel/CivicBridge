@@ -2,13 +2,14 @@
 import logging
 import mimetypes
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import require_roles
-from app.core.storage import resolve_stored_file
+from app.core.storage import StoredObjectNotFound, StorageError, download_stored_file
 from app.database import get_db
 from app.models.department import Department
 from app.models.document import Document
@@ -149,13 +150,15 @@ def download_officer_document(
     if not document:
         raise HTTPException(status_code=404, detail="Document not found.")
     try:
-        path = resolve_stored_file(document.file_path)
-    except ValueError:
+        content = download_stored_file(document.file_path)
+    except StoredObjectNotFound:
         raise HTTPException(status_code=404, detail="The stored document file is unavailable.")
-    if not path.is_file():
-        raise HTTPException(status_code=404, detail="The stored document file is unavailable.")
-    return FileResponse(
-        path,
-        filename=Path(document.filename).name,
-        media_type=mimetypes.guess_type(document.filename)[0] or "application/octet-stream"
+    except (StorageError, ValueError):
+        logger.exception("Officer document download failed for document %s", document_id)
+        raise HTTPException(status_code=503, detail="Document storage is unavailable.")
+    filename = quote(Path(document.filename).name, safe="")
+    return Response(
+        content=content,
+        media_type=mimetypes.guess_type(document.filename)[0] or "application/octet-stream",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{filename}"},
     )

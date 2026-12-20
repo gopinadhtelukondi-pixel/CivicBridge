@@ -2,7 +2,7 @@
 
 ## Existing foundation retained
 
-- [x] FastAPI, SQLAlchemy, JWT, Argon2, Gemini, Hugging Face, and Qdrant modules.
+- [x] FastAPI, SQLAlchemy, JWT, Argon2, Gemini, Hugging Face, and pgvector modules.
 - [x] Citizen registration and login; registration always creates a citizen.
 - [x] Admin user-role and status endpoints with self-change and last-admin safeguards.
 - [x] Conversation ownership checks and list/read/delete routes.
@@ -24,7 +24,7 @@
 - [x] Department model, officer assignments, and server-enforced department access.
 - [x] Safe upload metadata model and additive migration from existing SQLite schema.
 - [x] Admin upload/review/approve/reject/delete/reprocess workflow.
-- [x] Approved-only indexing, Qdrant document-version replacement, and deletion.
+- [x] Approved-only indexing, pgvector document-version replacement, and deletion.
 - [x] DOCX/TXT/CSV extraction and configurable OCR.
 - [x] Retrieval filters for approval state and officer department.
 - [x] Alembic environment and non-destructive migrations for existing databases.
@@ -37,4 +37,4 @@
 - [x] Optional document validity dates, active-date retrieval enforcement, and additive migration.
 - [x] Mocked tests for internal retrieval, external fallback, general knowledge, mixed answers, unsupported questions, follow-ups, expired documents, and official URL validation.
 - [ ] Configure `GOVERNMENT_SEARCH_URL` for live official-source search (provider-specific).
-- [ ] Final live integration check with Gemini, Qdrant, and an external search provider.
+- [ ] Final live integration check with Gemini, Supabase pgvector, and an external search provider.

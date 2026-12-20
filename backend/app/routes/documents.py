@@ -2,7 +2,7 @@
 import json
 import logging
 import os
-import uuid
+import tempfile
 import zipfile
 from datetime import date
 from io import BytesIO
@@ -12,7 +12,14 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, s
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import require_roles
-from app.core.storage import UPLOAD_DIR, resolve_stored_file
+from app.core.storage import (
+    StoredObjectNotFound,
+    StorageError,
+    delete_stored_file,
+    download_stored_file,
+    restore_stored_file,
+    store_document_file,
+)
 from app.database import get_db
 from app.knowledge_base.vector_store import delete_document_vectors
 from app.models.department import Department
@@ -33,6 +40,17 @@ EXPECTED_MIME = {
     ".txt": {"text/plain"},
     ".csv": {"text/csv", "application/csv", "application/vnd.ms-excel", "text/plain"}
 }
+
+
+def _restore_document_after_delete_failure(db, document, content, had_vectors):
+    try:
+        if content is not None:
+            restore_stored_file(document.file_path, content)
+        if had_vectors:
+            db.refresh(document)
+            index_approved_document(db, document)
+    except Exception:
+        logger.exception("Could not fully restore document %s after delete failure", document.id)
 
 
 def _clean_filename(filename: str) -> str:
@@ -141,8 +159,6 @@ async def upload_document(
         raise HTTPException(status_code=413, detail=f"File size must not exceed {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.")
     _validate_content(content, extension, file.content_type)
 
-    stored_path = UPLOAD_DIR / f"{uuid.uuid4()}{extension}"
-    stored_path.write_bytes(content)
     document = Document(
         filename=original_name,
         title=(title or "").strip() or original_name,
@@ -150,26 +166,57 @@ async def upload_document(
         category=category,
         department_id=department_id,
         uploaded_by=admin.id,
-        file_path=str(stored_path),
+        file_path="pending",
         status="pending",
         processing_status="pending",
         valid_from=valid_from,
         valid_until=valid_until
     )
+    stored_path = None
     try:
-        _validate_readable_file(stored_path, extension)
+        with tempfile.TemporaryDirectory(prefix="civicbridge-upload-") as temp_dir:
+            validation_path = Path(temp_dir) / f"upload{extension}"
+            validation_path.write_bytes(content)
+            _validate_readable_file(validation_path, extension)
+
         db.add(document)
+        db.flush()
+        stored_path = store_document_file(
+            document.id,
+            document.version,
+            original_name,
+            content,
+            file.content_type,
+        )
+        document.file_path = stored_path
         db.commit()
         db.refresh(document)
         logger.info("Admin %s uploaded document %s for review", admin.id, document.id)
         return _document_payload(document)
     except HTTPException:
         db.rollback()
-        stored_path.unlink(missing_ok=True)
+        if stored_path:
+            try:
+                delete_stored_file(stored_path)
+            except Exception:
+                logger.warning("Could not clean up an upload after database rollback", exc_info=True)
         raise
+    except StorageError as exc:
+        db.rollback()
+        if stored_path:
+            try:
+                delete_stored_file(stored_path)
+            except Exception:
+                logger.warning("Could not clean up an upload after storage failure", exc_info=True)
+        logger.warning("Document upload could not be stored: %s", str(exc))
+        raise HTTPException(status_code=503, detail="Document storage is unavailable. Please try again.")
     except Exception:
         db.rollback()
-        stored_path.unlink(missing_ok=True)
+        if stored_path:
+            try:
+                delete_stored_file(stored_path)
+            except Exception:
+                logger.warning("Could not clean up an upload after database failure", exc_info=True)
         logger.exception("Document upload could not be saved")
         raise HTTPException(status_code=400, detail="The document is invalid, unreadable, or could not be saved.")
 
@@ -244,19 +291,34 @@ def delete_document(
     if document.processing_status == "processing":
         raise HTTPException(status_code=409, detail="Wait for document processing to finish before deleting it.")
     try:
+        original_content = download_stored_file(document.file_path)
+    except StoredObjectNotFound:
+        original_content = None
+    except (StorageError, ValueError):
+        logger.exception("Document storage could not be checked before deletion for document %s", document_id)
+        raise HTTPException(status_code=503, detail="Document storage is unavailable. The record was kept.")
+
+    try:
         vector_ids = json.loads(document.vector_ids or "[]")
-        if vector_ids or document.status == "approved" or document.processing_status == "failed":
+        had_vectors = bool(vector_ids or document.status == "approved" or document.processing_status == "failed")
+        if had_vectors:
             delete_document_vectors(document.id)
     except Exception:
         raise HTTPException(status_code=503, detail="Document vectors could not be removed. The record was kept.")
 
     try:
-        stored_path = resolve_stored_file(document.file_path)
-    except ValueError:
-        stored_path = None
+        delete_stored_file(document.file_path)
+    except (StorageError, ValueError):
+        logger.exception("Document storage cleanup failed for document %s", document_id)
+        _restore_document_after_delete_failure(db, document, original_content, had_vectors)
+        raise HTTPException(status_code=503, detail="The document file could not be removed. The record was kept.")
     db.delete(document)
-    db.commit()
-    if stored_path:
-        stored_path.unlink(missing_ok=True)
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.exception("Document record could not be deleted after storage cleanup")
+        _restore_document_after_delete_failure(db, document, original_content, had_vectors)
+        raise HTTPException(status_code=503, detail="The document record could not be deleted. Please retry cleanup.")
     logger.info("Admin %s deleted document %s", admin.id, document_id)
     return {"status": "success", "document_id": document_id}

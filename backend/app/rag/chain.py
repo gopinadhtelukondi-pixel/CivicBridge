@@ -157,7 +157,7 @@ def answer_question(
                     )
                     internal_documents = filter_relevant_documents(resolved_question, internal_documents)
                 except Exception:
-                    # Qdrant/embedding outages should not turn the chat endpoint
+                    # Vector database/embedding outages should not turn the chat endpoint
                     # into a 500; try the official web source adapter instead.
                     logger.exception("Internal knowledge retrieval failed; trying official sources")
             # External is a fallback for missing internal evidence and a supplement

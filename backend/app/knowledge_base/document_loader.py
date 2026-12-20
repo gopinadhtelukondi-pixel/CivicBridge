@@ -2,7 +2,7 @@
 For CivicBridge, logging will be useful when:
 - PDF extraction fails.
 - Embeddings generation fails.
-- ChromaDB insertion fails.
+- pgvector insertion fails.
 - API requests fail.
 - RAG retrieval returns unexpected results.
 
