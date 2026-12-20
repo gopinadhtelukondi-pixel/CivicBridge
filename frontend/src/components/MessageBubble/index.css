@@ -1,0 +1,2 @@
+.message-bubble{max-width:min(760px,90%);padding:15px 18px;border-radius:14px;line-height:1.65;white-space:pre-wrap}.message-bubble p{color:#25364b}.message-bubble.user{justify-self:end;background:#eaf2ff}.message-bubble.assistant{justify-self:start;background:#fff;border:1px solid #e7ebf1}.message-sources{display:grid;gap:5px;margin-top:14px;padding-top:10px;border-top:1px solid #e5eaf0;color:#50627a;font-size:12px}
+.source-status{display:block;margin-top:8px;color:#64748b;font-size:11px}.source-status.unavailable,.source-status.unverified{color:#a15b00}

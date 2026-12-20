@@ -1,0 +1,1 @@
+.not-found{min-height:calc(100vh - 72px);display:flex;align-items:center;justify-content:center;flex-direction:column;padding:24px;text-align:center}.not-found h1{margin:8px 0;color:#173b67}.not-found p:not(.eyebrow){color:#64748b}.not-found a{margin-top:20px;color:#1d4ed8;font-weight:700}

@@ -1,0 +1,1 @@
+#Identifies the schemas directory as a Python package.

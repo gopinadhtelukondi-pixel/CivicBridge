@@ -1,0 +1,45 @@
+# ==========================================
+# CIVICBRIDGE - BACKEND REQUIREMENTS
+# ==========================================
+
+# 1. FastAPI Backend
+fastapi
+uvicorn[standard]
+python-multipart
+
+# 2. Database and ORM
+sqlalchemy
+alembic
+psycopg[binary]
+
+# 3. Data Validation and Configuration
+pydantic
+email-validator
+python-dotenv
+
+# 4. Authentication and Security
+PyJWT
+pwdlib[argon2]
+
+# 5. LangChain Core
+langchain
+langchain-core
+langchain-community
+langchain-text-splitters
+
+# 6. Gemini LLM Integration
+langchain-google-genai
+
+# 7. Hugging Face Embeddings
+langchain-huggingface
+sentence-transformers
+
+# 8. Qdrant Vector Database
+qdrant-client
+langchain-qdrant
+
+# 9. PDF Processing
+pypdf
+pdf2image
+pytesseract
+Pillow
